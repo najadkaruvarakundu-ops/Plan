@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated traveller profile and preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Traveller display name." },
+        "email": { "type": "string", "description": "Traveller email (PII, owner-only read)." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "defaultCurrency": { "type": "string", "description": "Default currency code (default INR)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "email", "defaultCurrency", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Shared travel plan owned by a creator and readable by invited group members.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string", "description": "Immutable Firebase Auth UID of the trip creator." },
+        "memberUids": { "type": "array", "description": "Bounded list (max 50) of member UIDs authorized to view the trip." },
+        "name": { "type": "string", "description": "Trip title." },
+        "description": { "type": "string", "description": "Trip description." },
+        "startDateEpochDay": { "type": "integer", "description": "Starting date epoch day." },
+        "endDateEpochDay": { "type": "integer", "description": "Ending date epoch day." },
+        "numberOfDays": { "type": "integer", "description": "Trip duration in days." },
+        "travellerCount": { "type": "integer", "description": "Total travellers." },
+        "tripType": { "type": "string", "enum": ["ROAD_TRIP", "BIKE_TRIP", "CAR_TRIP", "FAMILY_TRIP", "SOLO_TRIP", "GROUP_TRIP", "CUSTOM"] },
+        "currencyCode": { "type": "string", "description": "Currency code such as INR." },
+        "status": { "type": "string", "enum": ["DRAFT", "UPCOMING", "ACTIVE", "COMPLETED"] },
+        "dailyFoodBudgetPerPersonMinor": { "type": "integer", "description": "Daily food budget per person in integer minor units." },
+        "startingLocationName": { "type": "string" },
+        "meetingPointName": { "type": "string" },
+        "returnLocationName": { "type": "string" },
+        "roundTrip": { "type": "boolean" },
+        "draft": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "creatorUid", "memberUids", "name", "description", "startDateEpochDay", "endDateEpochDay",
+        "numberOfDays", "travellerCount", "tripType", "currencyCode", "status",
+        "dailyFoodBudgetPerPersonMinor", "startingLocationName", "meetingPointName",
+        "returnLocationName", "roundTrip", "draft", "createdAt", "updatedAt"
+      ]
+    },
+    "TripMember": {
+      "title": "TripMember",
+      "description": "Group membership record managed exclusively by the trip creator.",
+      "type": "object",
+      "properties": {
+        "tripId": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "userUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["CREATOR", "MEMBER"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tripId", "creatorUid", "memberUids", "userUid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Trip expense record; members can add and manage their own expenses, creator has full authority.",
+      "type": "object",
+      "properties": {
+        "tripId": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["FUEL", "ACCOMMODATION", "FOOD", "TOLL", "PARKING", "ACTIVITY_FEES", "ENTRY_TICKETS", "TRANSPORTATION", "SHOPPING", "EQUIPMENT", "EMERGENCY", "OTHER"] },
+        "customCategoryName": { "type": "string" },
+        "amountMinor": { "type": "integer" },
+        "dateEpochDay": { "type": "integer" },
+        "payerId": { "type": "string" },
+        "payerName": { "type": "string" },
+        "splitMethod": { "type": "string", "enum": ["EQUAL", "CUSTOM", "SELECTED_MEMBERS", "PERSONAL"] },
+        "shared": { "type": "boolean" },
+        "vehicleId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tripId", "creatorUid", "memberUids", "description", "category", "amountMinor",
+        "dateEpochDay", "payerId", "payerName", "splitMethod", "shared", "createdByUid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Settlement": {
+      "title": "Settlement",
+      "description": "Group expense settlement record managed and confirmed exclusively by the trip creator.",
+      "type": "object",
+      "properties": {
+        "tripId": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "fromParticipantId": { "type": "string" },
+        "fromName": { "type": "string" },
+        "toParticipantId": { "type": "string" },
+        "toName": { "type": "string" },
+        "amountMinor": { "type": "integer" },
+        "settled": { "type": "boolean" },
+        "confirmedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tripId", "creatorUid", "memberUids", "fromParticipantId", "fromName",
+        "toParticipantId", "toName", "amountMinor", "settled", "confirmedByUid",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile isolated strictly to the authenticated owner."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Trip master documents readable by members, writable only by the creator."
+    },
+    "/trips/{tripId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/TripMember" },
+      "description": "Trip group membership records writable only by the trip creator."
+    },
+    "/trips/{tripId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Trip expenses readable by members; members may create and edit/delete their own expenses; creator has full control."
+    },
+    "/trips/{tripId}/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/Settlement" },
+      "description": "Expense settlement confirmations readable by members and writable exclusively by the trip creator."
+    }
+  }
+}

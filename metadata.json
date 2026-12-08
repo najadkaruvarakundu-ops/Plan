@@ -1,0 +1,6 @@
+{
+  "name": "TripMate",
+  "description": "Plan. Explore. Calculate. Travel. Native Android manual travel planning, multi-vehicle fuel calculation, destination discovery, itinerary, and group expense management app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
