@@ -136,11 +136,15 @@ fun TripMateMainShell(
                     }
                 }
 
-                NavHost(
-                    navController = navController,
-                    startDestination = TripMateRoutes.HOME,
-                    modifier = Modifier.weight(1f)
-                ) {
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    if (com.example.data.remote.AppModeConfig.IS_MANUAL_MODE_ACTIVE) {
+                        com.example.ui.components.ManualModeIndicatorBar(compact = true)
+                    }
+                    NavHost(
+                        navController = navController,
+                        startDestination = TripMateRoutes.HOME,
+                        modifier = Modifier.weight(1f)
+                    ) {
                     composable(TripMateRoutes.HOME) {
                         HomeScreen(
                             displayName = viewModel.currentUserDisplayName,
@@ -244,6 +248,7 @@ fun TripMateMainShell(
                                 navigateTopTab(TripMateRoutes.DISCOVER)
                             }
                         )
+                    }
                     }
                 }
             }

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.remote.AppModeConfig
 import com.example.data.remote.PlacesDiscoveryService
 import com.example.domain.calculations.BudgetCalculator
 import com.example.domain.calculations.FuelCalculator
@@ -29,18 +30,13 @@ import com.example.services.MapsNavigationHelper
 import com.example.ui.components.ApiConfigNoticeCard
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.GoogleAttributionFooter
+import com.example.ui.components.ManualModeIndicatorBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.utils.CurrencyFormatter
 import com.example.utils.DateUtils
 import com.example.viewmodel.DiscoveryUiState
 import com.example.viewmodel.TripMateViewModel
 import com.example.viewmodel.TripWizardState
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.rememberCameraPositionState
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -518,72 +514,93 @@ private fun WizardStep2DestinationsAndRoute(
             }
         }
 
-        // Map Preview (only when MAPS_API_KEY configured) + Routes Proxy & Google Maps Intent
+        // Manual Mode Route Summary + Optional Open in Google Maps Intent (Zero API keys required)
         item {
-            val mappedStops = state.destinations.filter { it.latitude != null && it.longitude != null }
-            if (PlacesDiscoveryService.isMapsApiKeyConfigured() && mappedStops.isNotEmpty()) {
-                val first = mappedStops.first()
-                val cameraState = rememberCameraPositionState {
-                    position = CameraPosition.fromLatLngZoom(LatLng(first.latitude!!, first.longitude!!), 8f)
-                }
-                GoogleMap(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(190.dp),
-                    cameraPositionState = cameraState
-                ) {
-                    mappedStops.forEachIndexed { idx, d ->
-                        Marker(
-                            state = MarkerState(position = LatLng(d.latitude!!, d.longitude!!)),
-                            title = "${idx + 1}. ${d.name}"
-                        )
-                    }
-                }
-            } else if (!PlacesDiscoveryService.isMapsApiKeyConfigured()) {
-                ApiConfigNoticeCard(
-                    title = "Google Maps & Places Configuration",
-                    message = "Configure MAPS_API_KEY in AI Studio Secrets for interactive embedded Maps and Places Autocomplete. Manual route planning and Google Maps navigation intent work immediately."
-                )
+            if (AppModeConfig.IS_MANUAL_MODE_ACTIVE) {
+                ManualModeIndicatorBar(compact = false)
             }
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            val totalKm = state.routeLegs.mapNotNull { it.distanceKm }.sum()
+            val totalMin = state.routeLegs.mapNotNull { it.durationMinutes }.sum()
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = { viewModel.fetchWizardRoadRoutes() },
-                    enabled = !state.isLoadingRoute,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    if (state.isLoadingRoute) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Rounded.AltRoute, contentDescription = null)
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                "Auto-Calculated Total Distance",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%.1f km", totalKm),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("wizard_total_distance_text")
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "Est. Travel Time",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (totalMin > 0) DateUtils.formatDurationMinutes(totalMin) else "Manual entry",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text("Fetch Road Route")
-                }
-                OutlinedButton(
-                    onClick = {
-                        MapsNavigationHelper.openRouteInGoogleMaps(
-                            context = context,
-                            startingLocation = state.startingLocationName,
-                            destinations = state.destinations,
-                            returnLocation = if (state.isRoundTrip) state.returnLocationName else null,
-                            isBikeTrip = state.tripType == TripType.BIKE_TRIP
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Icon(Icons.Rounded.Navigation, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Google Maps")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (AppModeConfig.IS_ROUTES_PROXY_ENABLED) {
+                            Button(
+                                onClick = { viewModel.fetchWizardRoadRoutes() },
+                                enabled = !state.isLoadingRoute,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                if (state.isLoadingRoute) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Rounded.AltRoute, contentDescription = null)
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text("Fetch Road Route")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                MapsNavigationHelper.openRouteInGoogleMaps(
+                                    context = context,
+                                    startingLocation = state.startingLocationName,
+                                    destinations = state.destinations,
+                                    returnLocation = if (state.isRoundTrip) state.returnLocationName else null,
+                                    isBikeTrip = state.tripType == TripType.BIKE_TRIP
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("wizard_open_google_maps_button")
+                        ) {
+                            Icon(Icons.Rounded.Navigation, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Open in Google Maps")
+                        }
+                    }
                 }
             }
         }

@@ -17,10 +17,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.data.remote.PlacesDiscoveryService
+import com.example.data.remote.AppModeConfig
 import com.example.domain.models.*
 import com.example.services.MapsNavigationHelper
 import com.example.ui.components.ApiConfigNoticeCard
+import com.example.ui.components.ManualModeIndicatorBar
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -28,12 +29,6 @@ import com.example.utils.CurrencyFormatter
 import com.example.utils.DateUtils
 import com.example.viewmodel.TripDetailUiState
 import com.example.viewmodel.TripMateViewModel
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.rememberCameraPositionState
 import java.util.Locale
 
 @Composable
@@ -46,6 +41,8 @@ fun TripRouteTab(
     val trip = detail.trip ?: return
     var newDestName by remember { mutableStateOf("") }
 
+    var showEditEndpointsDialog by remember { mutableStateOf(false) }
+
     val totalCommonKm = detail.routeLegs.filter { it.vehicleId == null }.mapNotNull { it.distanceKm }.sum()
     val totalMin = detail.routeLegs.filter { it.vehicleId == null }.mapNotNull { it.durationMinutes }.sum()
 
@@ -57,9 +54,9 @@ fun TripRouteTab(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricTile(
-                    label = "Common Route",
+                    label = "Total Route Distance",
                     value = String.format(Locale.US, "%.1f km", totalCommonKm),
-                    subtitle = "Est. time: ${DateUtils.formatDurationMinutes(totalMin)}",
+                    subtitle = if (totalMin > 0) "Est. time: ${DateUtils.formatDurationMinutes(totalMin)}" else "Sum of route segments",
                     icon = Icons.Rounded.Route,
                     modifier = Modifier.weight(1f)
                 )
@@ -74,55 +71,42 @@ fun TripRouteTab(
             }
         }
 
-        // Open in Google Maps Navigation CTA
+        // Open in Google Maps Navigation CTA (Android Intent — no API key needed)
         item {
-            Button(
-                onClick = {
-                    MapsNavigationHelper.openRouteInGoogleMaps(
-                        context = context,
-                        startingLocation = trip.startingLocationName,
-                        destinations = detail.destinations,
-                        returnLocation = if (trip.isRoundTrip) trip.returnLocationName else null,
-                        isBikeTrip = trip.tripType == TripType.BIKE_TRIP
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("open_google_maps_nav_button")
-            ) {
-                Icon(Icons.Rounded.Navigation, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Navigate Route in Google Maps")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        MapsNavigationHelper.openRouteInGoogleMaps(
+                            context = context,
+                            startingLocation = trip.startingLocationName,
+                            destinations = detail.destinations,
+                            returnLocation = if (trip.isRoundTrip) trip.returnLocationName else null,
+                            isBikeTrip = trip.tripType == TripType.BIKE_TRIP
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("open_google_maps_nav_button")
+                ) {
+                    Icon(Icons.Rounded.Navigation, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open in Google Maps")
+                }
+                if (detail.isCurrentUserCreator) {
+                    OutlinedButton(
+                        onClick = { showEditEndpointsDialog = true },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Rounded.EditLocationAlt, contentDescription = "Edit start or return")
+                    }
+                }
             }
         }
 
-        // Embedded Google Map when API key is configured
-        item {
-            val mapped = detail.destinations.filter { it.latitude != null && it.longitude != null }
-            if (PlacesDiscoveryService.isMapsApiKeyConfigured() && mapped.isNotEmpty()) {
-                val first = mapped.first()
-                val cameraState = rememberCameraPositionState {
-                    position = CameraPosition.fromLatLngZoom(LatLng(first.latitude!!, first.longitude!!), 8f)
-                }
-                GoogleMap(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    cameraPositionState = cameraState
-                ) {
-                    mapped.forEachIndexed { idx, d ->
-                        Marker(
-                            state = MarkerState(position = LatLng(d.latitude!!, d.longitude!!)),
-                            title = "${idx + 1}. ${d.name}"
-                        )
-                    }
-                }
-            } else if (!PlacesDiscoveryService.isMapsApiKeyConfigured()) {
-                ApiConfigNoticeCard(
-                    title = "Maps SDK / Routes Proxy Setup",
-                    message = "Embedded map preview requires MAPS_API_KEY and automatic road legs require ROUTES_PROXY_BASE_URL. You can manage stops, enter verified road km manually, and open live navigation in Google Maps right now."
-                )
+        if (AppModeConfig.IS_MANUAL_MODE_ACTIVE) {
+            item {
+                ManualModeIndicatorBar(compact = false)
             }
         }
 
@@ -291,6 +275,59 @@ fun TripRouteTab(
         }
 
         item { Spacer(Modifier.height(32.dp)) }
+    }
+
+    if (showEditEndpointsDialog) {
+        var startInput by remember(trip.id) { mutableStateOf(trip.startingLocationName) }
+        var roundTrip by remember(trip.id) { mutableStateOf(trip.isRoundTrip) }
+        var returnInput by remember(trip.id) { mutableStateOf(trip.returnLocationName) }
+        AlertDialog(
+            onDismissRequest = { showEditEndpointsDialog = false },
+            title = { Text("Edit Starting & Return Locations") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = startInput,
+                        onValueChange = { startInput = it },
+                        label = { Text("Starting Location") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Round Trip / Return Stop", style = MaterialTheme.typography.titleSmall)
+                        Switch(
+                            checked = roundTrip,
+                            onCheckedChange = {
+                                roundTrip = it
+                                if (it && returnInput.isBlank()) returnInput = startInput
+                            }
+                        )
+                    }
+                    if (roundTrip) {
+                        OutlinedTextField(
+                            value = returnInput,
+                            onValueChange = { returnInput = it },
+                            label = { Text("Return Destination") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.updateTripRouteEndpoints(trip, startInput, roundTrip, returnInput)
+                    showEditEndpointsDialog = false
+                }) { Text("Save Route") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditEndpointsDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -590,14 +627,14 @@ fun TripStaysTab(
 
         if (detail.destinations.isNotEmpty()) {
             item {
-                Text("Search Nearby Stays by Destination (5 km default)", style = MaterialTheme.typography.titleSmall)
+                Text("Add & Organize Spots by Destination", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(detail.destinations, key = { it.id }) { dest ->
                         AssistChip(
                             onClick = { onOpenDiscover(dest.id, dest.name, dest.latitude, dest.longitude) },
-                            label = { Text("Discover: ${dest.name}") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            label = { Text("Spots: ${dest.name}") },
+                            leadingIcon = { Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         )
                     }
                 }

@@ -316,9 +316,12 @@ fun ProfileScreen(
             }
         }
 
-        // External API Configuration Status
+        // App Mode & Integration Status
         item {
-            SectionHeader(title = "API & Integration Status", subtitle = "No AI services — 100% manual travel control")
+            SectionHeader(
+                title = "Mode & Integration Status",
+                subtitle = "Zero AI services • Complete API-independent manual travel planning"
+            )
         }
 
         item {
@@ -327,10 +330,26 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusRow("Firebase Auth & Cloud Firestore", isAuthenticated, if (isAuthenticated) "Connected" else "Guest Mode (Local Room)")
-                    StatusRow("Google Maps & Places SDK", mapsConfigured, if (mapsConfigured) "MAPS_API_KEY configured" else "Configure MAPS_API_KEY in Secrets")
-                    StatusRow("Secured Routes API Proxy", routesConfigured, if (routesConfigured) "Proxy URL configured" else "See backend/README.md (Manual km active)")
-                    StatusRow("Offline Local Room Storage", true, "Active — saved trips available offline")
+                    StatusRow(
+                        "Manual Mode (API-Independent)",
+                        com.example.data.remote.AppModeConfig.IS_MANUAL_MODE_ACTIVE,
+                        "Active — full routes, fuel, stays, spots, itinerary & splitting with no API keys"
+                    )
+                    StatusRow(
+                        "Offline Local Room Storage",
+                        true,
+                        "Active — all trips, vehicles, stays, spots & expenses saved locally"
+                    )
+                    StatusRow(
+                        "Firebase Auth & Cloud Firestore",
+                        isAuthenticated,
+                        if (isAuthenticated) "Signed in & syncing cloud trips" else "Ready — currently in Local Guest Mode"
+                    )
+                    StatusRow(
+                        "Optional Google Maps / Places / Routes APIs",
+                        mapsConfigured && routesConfigured,
+                        "Temporarily disabled (Modular) — Google Maps Intent navigation available"
+                    )
                 }
             }
         }

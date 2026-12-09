@@ -2,7 +2,15 @@
 
 **Plan. Explore. Calculate. Travel.**
 
-TripMate is a native Android application built with Kotlin, Jetpack Compose, Material 3, Room, Firebase Authentication, Cloud Firestore, Google Maps SDK, Google Places SDK, and a secured Google Routes API backend proxy architecture.
+TripMate is a native Android application built with Kotlin, Jetpack Compose, Material 3, Room, Firebase Authentication, and Cloud Firestore. It runs in **API-Independent Manual Mode** by default — requiring **zero Google Maps, Places, or Routes API credentials** to compile and operate — while keeping future Maps, Places, and Routes integrations modular and optional.
+
+## API-Independent Manual Mode (Active by Default)
+
+- **No external Maps/Places/Routes API keys required** to build or use every travel planning workflow.
+- **Manual Route & Segment Distances**: Enter starting locations, multiple destinations, manual stop reordering, round-trip return stops, and road distances (km) per route segment — with automatic total trip distance calculation.
+- **Zero Fake Live Data**: Never displays fake live maps, hotel availability, invented prices, ratings, or straight-line driving distances.
+- **Optional Open in Google Maps**: Launches the installed Google Maps app (or browser fallback) via a standard zero-key Android `Intent`.
+- **Modular Future Integrations**: `PlacesProvider`, `RoutesProvider`, and `AppModeConfig` keep Google Maps SDK, Places SDK, and the secured Routes backend proxy cleanly decoupled so they can be re-enabled anytime.
 
 ## Strict Zero-AI Architecture
 
@@ -14,17 +22,17 @@ TripMate intentionally contains **no AI features**:
 ## Key Features
 
 - **Home Dashboard & My Trips**: Upcoming, Active, Previous, and Draft trip views with total spending, vehicles, saved stays, and recent expenses.
-- **4-Step Trip Creation Wizard**: Trip Details (draft-capable), Route & Stops (Google Places Autocomplete, manual reordering, Google Maps route preview, turn-by-turn handoff, actual road distance via Routes proxy or manual entry), Vehicles & Crew (multi-vehicle starting locations, meeting points, passenger capacity allocator), and Budget & Review.
+- **4-Step Trip Creation Wizard**: Trip Details (draft-capable), Route & Stops (manual starting/return locations, multiple destinations, manual reordering, per-segment manual road km, automatic total distance, and optional Open in Google Maps intent), Vehicles & Crew (multi-vehicle starting locations, meeting points, passenger capacity allocator), and Budget & Review.
 - **Exact Financial Engines (`domain/calculations`)**:
-  - Petrol, Diesel, CNG, and Electric (kWh) fuel/energy calculations
+  - Petrol, Diesel, CNG, and Electric (kWh) fuel/energy calculations powered by manual segment distances
   - Multi-vehicle independent approach + shared + actual return legs (never doubles outbound distance blindly)
   - Accommodation (`rate × nights × rooms`, explicitly showing "Price not available" when unpriced)
   - Food budget (`daily per person × travellers × days`)
   - Total trip budget, remaining budget, cost per person, and cost per km
   - Group expense splitting (Equal with exact paise remainder distribution, Selected Members, Custom exact-match validation, Personal) + minimum-transfer settlement engine
-- **5-Tab Destination Discovery**: Stays, Attractions, Restaurants, Activities, and Fuel Stations powered by Google Places SDK with configurable search radius (`2 km` to `25 km` or custom) and zero invented prices.
+- **Manual Stays & Spots Library (Explore Tab)**: Manually add and manage Hotels/Homestays (with nights, rooms, guests, and nightly prices), Tourist Attractions, Restaurants, Activities, and Fuel/EV Stations offline in Room with one-tap "Add to Itinerary" and "Open in Google Maps" intent buttons.
 - **Day-by-Day Itinerary, Travel Checklist (with reusable templates), Travel Journal (zero-permission Android Photo Picker), and Native Android PDF Summary Export**.
-- **Offline-First Storage & Cloud Sync**: Room SQLite database for offline trips/drafts + Google Sign-In (`CredentialManager`) and Cloud Firestore synchronization with hardened per-member security rules.
+- **Offline-First Storage & Cloud Sync**: Room SQLite database for offline trips/drafts + Local Guest Mode (no login required) + optional Google Sign-In (`CredentialManager`) and Cloud Firestore synchronization with hardened per-member security rules.
 
 ## Project Structure
 

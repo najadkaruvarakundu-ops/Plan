@@ -55,16 +55,41 @@ interface RoutesProxyApi {
 
 sealed interface RouteFetchResult {
     data class Success(val response: RouteComputeResponseDto) : RouteFetchResult
+    data class ManualMode(val message: String) : RouteFetchResult
     data class NotConfigured(val message: String) : RouteFetchResult
     data class Error(val message: String) : RouteFetchResult
 }
 
 /**
- * Calls a secured backend proxy for Google Routes API.
- * Never embeds a server-restricted Routes API key inside the Android APK,
- * and never substitutes straight-line distance for actual driving distance.
+ * Modular route provider contract.
+ * Defaults to Manual Mode when external Routes proxy integration is disabled.
  */
-class RoutesApiRepository {
+interface RoutesProvider {
+    val isLiveRoutesEnabled: Boolean
+    suspend fun computeRoadRoute(
+        request: RouteComputeRequestDto,
+        firebaseIdToken: String? = null
+    ): RouteFetchResult
+}
+
+class ManualModeRoutesProvider : RoutesProvider {
+    override val isLiveRoutesEnabled: Boolean = false
+
+    override suspend fun computeRoadRoute(
+        request: RouteComputeRequestDto,
+        firebaseIdToken: String?
+    ): RouteFetchResult = RouteFetchResult.ManualMode(
+        "Manual Mode is active — enter exact road distance (km) and optional travel time for each route segment below. TripMate never fabricates routes or uses straight-line distance."
+    )
+}
+
+/**
+ * Modular Routes API repository supporting both Manual Mode (default, API-independent)
+ * and optional future secured Google Routes backend proxy integration.
+ */
+class RoutesApiRepository(
+    private val manualFallback: RoutesProvider = ManualModeRoutesProvider()
+) : RoutesProvider {
 
     companion object {
         fun getConfiguredBaseUrl(): String {
@@ -76,11 +101,15 @@ class RoutesApiRepository {
         }
 
         fun isRoutesProxyConfigured(): Boolean {
+            if (!AppModeConfig.IS_ROUTES_PROXY_ENABLED) return false
             val url = getConfiguredBaseUrl().trim()
             return url.startsWith("https://") &&
                 !url.contains("your-routes-proxy.example.com", ignoreCase = true)
         }
     }
+
+    override val isLiveRoutesEnabled: Boolean
+        get() = isRoutesProxyConfigured()
 
     private val api: RoutesProxyApi? by lazy {
         if (!isRoutesProxyConfigured()) {
@@ -107,12 +136,16 @@ class RoutesApiRepository {
         }
     }
 
-    suspend fun computeRoadRoute(
+    override suspend fun computeRoadRoute(
         request: RouteComputeRequestDto,
-        firebaseIdToken: String? = null
+        firebaseIdToken: String?
     ): RouteFetchResult {
+        if (!AppModeConfig.IS_ROUTES_PROXY_ENABLED) {
+            return manualFallback.computeRoadRoute(request, firebaseIdToken)
+        }
+
         val service = api ?: return RouteFetchResult.NotConfigured(
-            "Secured Routes API backend proxy is not configured yet (ROUTES_PROXY_BASE_URL). Deploy the backend proxy documented in backend/README.md, or enter verified road leg distances manually — TripMate never substitutes straight-line distance as driving distance."
+            "Secured Routes API backend proxy is not configured (ROUTES_PROXY_BASE_URL). Enter road distances manually for each segment."
         )
 
         return try {

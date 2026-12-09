@@ -160,13 +160,18 @@ fun AuthScreen(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "Manual road-trip planning with multi-vehicle fuel math, stay discovery, day-wise itineraries, and fair group expense splitting.",
+                text = "Manual road-trip planning with multi-vehicle fuel math, stays & spots, day-wise itineraries, and fair group expense splitting.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(24.dp))
+            if (com.example.data.remote.AppModeConfig.IS_MANUAL_MODE_ACTIVE) {
+                Spacer(Modifier.height(14.dp))
+                com.example.ui.components.ManualModeIndicatorBar(compact = false)
+            }
+
+            Spacer(Modifier.height(20.dp))
 
             if (errorMessage != null) {
                 Surface(

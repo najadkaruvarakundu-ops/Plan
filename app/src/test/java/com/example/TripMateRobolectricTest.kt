@@ -221,4 +221,72 @@ class TripMateRobolectricTest {
         composeRule.onAllNodesWithText("₹2,400").onFirst().assertIsDisplayed()
         composeRule.onNodeWithText("₹12,000").assertIsDisplayed()
     }
+
+    @Test
+    fun `manual mode indicator renders clearly and modular providers require no external API keys`() = runTest {
+        assertTrue(com.example.data.remote.AppModeConfig.IS_MANUAL_MODE_ACTIVE)
+        val placesProvider = com.example.data.remote.PlacesDiscoveryService()
+        val routesProvider = com.example.data.remote.RoutesApiRepository()
+
+        assertTrue(!placesProvider.isLiveApiEnabled)
+        assertTrue(!routesProvider.isLiveRoutesEnabled)
+
+        val nearbyResult = placesProvider.searchNearby(
+            10.0, 77.0, com.example.domain.models.DiscoveryCategory.ATTRACTIONS
+        )
+        assertTrue(nearbyResult is com.example.data.remote.DiscoveryResult.ManualMode)
+
+        val routeResult = routesProvider.computeRoadRoute(
+            com.example.data.remote.RouteComputeRequestDto(
+                origin = com.example.data.remote.RoutePointDto("Kochi", null, null),
+                destination = com.example.data.remote.RoutePointDto("Munnar", null, null)
+            )
+        )
+        assertTrue(routeResult is com.example.data.remote.RouteFetchResult.ManualMode)
+
+        // Verify Google Maps Intent URI builds cleanly without any API key
+        val uri = com.example.services.MapsNavigationHelper.buildGoogleMapsDirectionsUri(
+            origin = "Kochi",
+            stops = listOf("Adimali"),
+            destination = "Munnar"
+        )
+        assertTrue(uri.toString().contains("origin=Kochi"))
+        assertTrue(uri.toString().contains("destination=Munnar"))
+        assertTrue(uri.toString().contains("waypoints=Adimali"))
+
+        // Verify manual spots (attraction, restaurant, activity, fuel station) persist in Room
+        repository.savePlace(
+            com.example.domain.models.SavedPlace(
+                name = "Top Station Viewpoint",
+                category = com.example.domain.models.DiscoveryCategory.ATTRACTIONS,
+                subCategory = "Viewpoint",
+                address = "Munnar",
+                manualEstimatedFeeMinor = 5000L,
+                attributionText = "Manual Entry"
+            )
+        )
+        repository.savePlace(
+            com.example.domain.models.SavedPlace(
+                name = "IndianOil NH85",
+                category = com.example.domain.models.DiscoveryCategory.FUEL,
+                subCategory = "Petrol / Diesel Pump",
+                address = "Adimali",
+                manualFuelPriceNote = "Petrol ₹105.50/L",
+                attributionText = "Manual Entry"
+            )
+        )
+        val savedPlaces = repository.observeAllSavedPlaces().first()
+        assertEquals(2, savedPlaces.size)
+
+        // Verify Manual Mode Indicator UI renders cleanly
+        composeRule.setContent {
+            TripMateTheme(darkTheme = true) {
+                com.example.ui.components.ManualModeIndicatorBar(compact = false)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("manual_mode_indicator").assertIsDisplayed()
+        composeRule.onNodeWithText("Manual Mode").assertIsDisplayed()
+        composeRule.onNodeWithText("No API Keys Needed").assertIsDisplayed()
+    }
 }

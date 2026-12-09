@@ -20,7 +20,6 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    manifestPlaceholders["MAPS_API_KEY"] = "MY_GOOGLE_MAPS_API_KEY"
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -132,10 +131,12 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  implementation(libs.play.services.location)
-  implementation(libs.play.services.maps)
-  implementation(libs.maps.compose)
-  implementation(libs.places)
+  // Optional Maps & Places SDKs are temporarily disabled for API-independent Manual Mode.
+  // Uncomment below (and add com.google.android.geo.API_KEY to AndroidManifest.xml) to re-enable:
+  // implementation(libs.play.services.location)
+  // implementation(libs.play.services.maps)
+  // implementation(libs.maps.compose)
+  // implementation(libs.places)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

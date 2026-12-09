@@ -113,8 +113,8 @@ data class DiscoveryUiState(
 class TripMateViewModel(
     private val repository: TripRepository,
     private val cloudSync: FirestoreSyncService?,
-    private val placesService: PlacesDiscoveryService,
-    private val routesRepository: RoutesApiRepository,
+    private val placesService: PlacesProvider,
+    private val routesRepository: RoutesProvider,
     private val preferencesRepo: UserPreferencesRepository,
     private val connectivityMonitor: ConnectivityMonitor,
     val currentUserId: String?, // null when in Local Guest / Draft mode
@@ -453,7 +453,24 @@ class TripMateViewModel(
         _wizardState.update { state ->
             val updated = transform(state)
             val dups = Validators.detectDuplicateDestinations(updated.destinations)
+            val returnStop = if (updated.isRoundTrip) updated.returnLocationName else ""
+            val refreshedLegs = if (
+                updated.startingLocationName != state.startingLocationName ||
+                updated.isRoundTrip != state.isRoundTrip ||
+                updated.returnLocationName != state.returnLocationName
+            ) {
+                rebuildEmptyLegsIfNeeded(
+                    updated.editingTripId,
+                    updated.startingLocationName,
+                    updated.destinations,
+                    returnStop,
+                    updated.routeLegs
+                )
+            } else {
+                updated.routeLegs
+            }
             updated.copy(
+                routeLegs = refreshedLegs,
                 validationError = null,
                 duplicateWarning = if (dups.isNotEmpty()) {
                     "Duplicate destination detected: ${dups.joinToString(", ")}"
@@ -499,13 +516,14 @@ class TripMateViewModel(
         )
         updateWizard { st ->
             val newDests = st.destinations + dest
+            val returnStop = if (st.isRoundTrip) st.returnLocationName else ""
             st.copy(
                 destinations = newDests,
-                routeLegs = rebuildEmptyLegsIfNeeded(st.editingTripId, st.startingLocationName, newDests, st.returnLocationName, st.routeLegs)
+                routeLegs = rebuildEmptyLegsIfNeeded(st.editingTripId, st.startingLocationName, newDests, returnStop, st.routeLegs)
             )
         }
-        // Auto-trigger accommodation nearby search if coordinates exist (per Section 8 requirement)
-        if (lat != null && lng != null) {
+        // Only trigger live nearby search if Places SDK is enabled
+        if (placesService.isLiveApiEnabled && lat != null && lng != null) {
             setDiscoveryDestination(dest.id, dest.name, lat, lng, autoLoadStays = true)
         }
     }
@@ -599,6 +617,16 @@ class TripMateViewModel(
                             isLoadingRoute = false,
                             routeLegs = mapped,
                             routeStatusMessage = "Verified road route calculated via Google Routes proxy."
+                        )
+                    }
+                }
+                is RouteFetchResult.ManualMode -> {
+                    val skeleton = rebuildEmptyLegsIfNeeded(st.editingTripId, st.startingLocationName, st.destinations, if (st.isRoundTrip) st.returnLocationName else "", st.routeLegs)
+                    _wizardState.update {
+                        it.copy(
+                            isLoadingRoute = false,
+                            routeLegs = skeleton,
+                            routeStatusMessage = res.message
                         )
                     }
                 }
@@ -861,6 +889,34 @@ class TripMateViewModel(
         }
     }
 
+    fun updateTripRouteEndpoints(
+        trip: Trip,
+        startingLocation: String,
+        isRoundTrip: Boolean,
+        returnLocation: String
+    ) {
+        viewModelScope.launch {
+            val cleanStart = startingLocation.trim()
+            val cleanReturn = if (isRoundTrip) returnLocation.trim() else ""
+            val updatedTrip = trip.copy(
+                startingLocationName = cleanStart,
+                isRoundTrip = isRoundTrip,
+                returnLocationName = cleanReturn
+            )
+            repository.saveTrip(updatedTrip, currentUserId)
+            val detail = selectedTripDetail.value
+            val newLegs = rebuildEmptyLegsIfNeeded(
+                trip.id,
+                cleanStart,
+                detail.destinations,
+                cleanReturn,
+                detail.routeLegs
+            )
+            repository.replaceRouteLegs(trip.id, newLegs)
+            _statusBanner.value = "Route endpoints updated."
+        }
+    }
+
     fun updateRouteLegManualDistance(tripId: String, legId: String, distanceKm: Double?, durationMinutes: Int?) {
         viewModelScope.launch {
             val updated = selectedTripDetail.value.routeLegs.map { leg ->
@@ -1108,7 +1164,7 @@ class TripMateViewModel(
 
     fun searchPlaceAutocomplete(query: String) {
         _discoveryState.update { it.copy(searchQuery = query, autocompleteError = null) }
-        if (query.trim().length < 2) {
+        if (!placesService.isLiveApiEnabled || query.trim().length < 2) {
             _discoveryState.update { it.copy(autocompleteSuggestions = emptyList()) }
             return
         }
@@ -1165,8 +1221,8 @@ class TripMateViewModel(
     fun selectDiscoveryCategory(category: DiscoveryCategory) {
         val current = _discoveryState.value
         _discoveryState.update { it.copy(activeCategory = category) }
-        // Load on demand only if not already loaded for this destination & radius
-        if (current.resultsByCategory[category] == null) {
+        // Load on demand only if live API is enabled and not yet loaded
+        if (placesService.isLiveApiEnabled && current.resultsByCategory[category] == null) {
             loadDiscoveryCategory(category)
         }
     }
@@ -1174,7 +1230,9 @@ class TripMateViewModel(
     fun updateDiscoveryRadius(radiusMeters: Int) {
         val cat = _discoveryState.value.activeCategory
         _discoveryState.update { it.copy(radiusMeters = radiusMeters.coerceIn(1000, 50000)) }
-        loadDiscoveryCategory(cat, radiusOverride = radiusMeters)
+        if (placesService.isLiveApiEnabled) {
+            loadDiscoveryCategory(cat, radiusOverride = radiusMeters)
+        }
     }
 
     fun updateDiscoveryFilters(minRating: Double? = null, maxPriceMinor: Long? = null, categoryFilter: String? = null) {
@@ -1193,11 +1251,11 @@ class TripMateViewModel(
         val lat = st.selectedLat
         val lng = st.selectedLng
 
-        if (!PlacesDiscoveryService.isMapsApiKeyConfigured()) {
+        if (!placesService.isLiveApiEnabled) {
             _discoveryState.update {
                 it.copy(
-                    resultsByCategory = it.resultsByCategory + (category to DiscoveryResult.NotConfigured(
-                        "Google Places SDK requires MAPS_API_KEY configured in AI Studio Secrets (Android package: com.tripmate.app). Live places and prices are never fabricated — use manual entry below to save stays or spots."
+                    resultsByCategory = it.resultsByCategory + (category to DiscoveryResult.ManualMode(
+                        "Manual Mode is active (no Google Places API key required). Add your own ${category.label.lowercase()} manually below."
                     ))
                 )
             }
