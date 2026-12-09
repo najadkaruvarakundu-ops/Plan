@@ -20,12 +20,18 @@ Push or upload the entire unzipped project directory to your repository. Make su
 
 > **Security Tip:** Never commit `.env`, `secrets.properties`, `*.jks`, or production release keystores. They are already listed in `.gitignore`.
 
-### Step 4: (Optional) Configure Repository Secrets for Maps & Routes
-In your GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and optionally add:
-- `MAPS_API_KEY`: Your Android-restricted Google Maps / Places API key
-- `ROUTES_PROXY_BASE_URL`: Your deployed secured Google Routes backend proxy URL
+### Step 4: Configure GitHub Actions Secrets for Firebase Google Sign-In (Recommended)
+In your GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**:
 
-If you skip these secrets, the workflow still builds cleanly using safe placeholder defaults, and TripMate shows clear setup notices inside the app.
+- **`GOOGLE_SERVICES_JSON_BASE64`** (recommended if you do not commit `app/google-services.json`):
+  Encode your Firebase `app/google-services.json` file to a single-line base64 string:
+  ```bash
+  base64 -w 0 app/google-services.json
+  ```
+  (On macOS: `base64 -i app/google-services.json | tr -d '\n'`) and paste the result as the `GOOGLE_SERVICES_JSON_BASE64` secret. Alternatively, paste the raw JSON into `GOOGLE_SERVICES_JSON`.
+- Optional future API secrets (not needed in Manual Mode): `MAPS_API_KEY`, `ROUTES_PROXY_BASE_URL`.
+
+If you skip `GOOGLE_SERVICES_JSON_BASE64`, the workflow still compiles and uploads a working debug APK where **Local Guest Mode & Manual Mode** run cleanly, and Google Sign-In displays a helpful configuration notice instead of crashing.
 
 ### Step 5: Commit and Push to the `main` Branch
 Ensure your default branch is named `main` and commit all files:

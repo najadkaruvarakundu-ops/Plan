@@ -46,8 +46,17 @@ fun TripMateAppRoot() {
     val preferences by prefsRepo.preferences.collectAsStateWithLifecycle(initialValue = AppPreferences())
     val scope = rememberCoroutineScope()
 
-    val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-        initialValue = Firebase.auth.currentUser
+    val firebaseReady = remember(context) {
+        com.example.viewmodel.GoogleAuthHelper.isFirebaseInitialized(context)
+    }
+    val authFlow = remember(firebaseReady) {
+        if (firebaseReady) Firebase.auth.authStateFlow() else kotlinx.coroutines.flow.flowOf(null)
+    }
+    val initialUser = remember(firebaseReady) {
+        if (firebaseReady) Firebase.auth.currentUser else null
+    }
+    val currentUser by authFlow.collectAsStateWithLifecycle(
+        initialValue = initialUser
     )
 
     var showSplash by remember { mutableStateOf(true) }
