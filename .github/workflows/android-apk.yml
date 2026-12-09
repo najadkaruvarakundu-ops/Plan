@@ -33,7 +33,7 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
             echo "Configured app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
           elif [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
@@ -42,16 +42,6 @@ jobs:
             echo "Using repository app/google-services.json."
           else
             echo "::warning::app/google-services.json not found and no GOOGLE_SERVICES_JSON_BASE64 secret set. Building APK with graceful Google Sign-In fallback (Local Guest & Manual Mode remain fully functional)."
-          fi
-
-      - name: Configure Optional Build Secrets (.env)
-        env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-          ROUTES_PROXY_BASE_URL: ${{ secrets.ROUTES_PROXY_BASE_URL }}
-        run: |
-          if [ ! -f .env ]; then
-            echo "MAPS_API_KEY=${MAPS_API_KEY:-MY_GOOGLE_MAPS_API_KEY}" > .env
-            echo "ROUTES_PROXY_BASE_URL=${ROUTES_PROXY_BASE_URL:-}" >> .env
           fi
 
       - name: Generate Ephemeral CI Debug Keystore if Missing
@@ -69,6 +59,9 @@ jobs:
           fi
 
       - name: Build Debug APK
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          ROUTES_PROXY_BASE_URL: ${{ secrets.ROUTES_PROXY_BASE_URL }}
         run: ./gradlew --no-daemon clean assembleDebug
 
       - name: Verify APK Output

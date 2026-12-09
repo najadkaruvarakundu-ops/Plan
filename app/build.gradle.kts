@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -7,6 +8,63 @@ plugins {
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
+
+fun loadDotEnvProperties(): Properties {
+  val props = Properties()
+  val envFile = rootProject.file(".env")
+  if (envFile.isFile) {
+    envFile.inputStream().use { props.load(it) }
+  }
+  return props
+}
+
+fun stripDotEnvQuotes(raw: String): String {
+  val trimmed = raw.trim()
+  val isDoubleQuoted = trimmed.length >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")
+  val isSingleQuoted = trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")
+  return if (isDoubleQuoted || isSingleQuoted) {
+    trimmed.substring(1, trimmed.length - 1)
+  } else {
+    trimmed
+  }
+}
+
+fun resolveOptionalConfigValue(key: String, dotEnv: Properties): String {
+  val fromGradleProp = (project.findProperty(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+  if (fromGradleProp != null) return fromGradleProp
+
+  val fromEnv = System.getenv(key)?.trim()?.takeIf { it.isNotEmpty() }
+  if (fromEnv != null) return fromEnv
+
+  val fromDotEnv = dotEnv.getProperty(key)?.let { stripDotEnvQuotes(it) }?.takeIf { it.isNotEmpty() }
+  return fromDotEnv ?: ""
+}
+
+fun toJavaStringLiteral(value: String): String =
+  buildString(value.length + 2) {
+    append('"')
+    for (ch in value) {
+      when (ch) {
+        '\\' -> append("\\\\")
+        '"' -> append("\\\"")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        else -> {
+          if (ch.code < 0x20) {
+            append("\\u%04x".format(ch.code))
+          } else {
+            append(ch)
+          }
+        }
+      }
+    }
+    append('"')
+  }
+
+val dotEnvProperties = loadDotEnvProperties()
+val resolvedRoutesProxyBaseUrl = resolveOptionalConfigValue("ROUTES_PROXY_BASE_URL", dotEnvProperties)
+val resolvedMapsApiKey = resolveOptionalConfigValue("MAPS_API_KEY", dotEnvProperties)
 
 android {
   namespace = "com.example"
@@ -20,6 +78,18 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    buildConfigField(
+      "String",
+      "ROUTES_PROXY_BASE_URL",
+      toJavaStringLiteral(resolvedRoutesProxyBaseUrl)
+    )
+    buildConfigField(
+      "String",
+      "MAPS_API_KEY",
+      toJavaStringLiteral(resolvedMapsApiKey)
+    )
+    manifestPlaceholders["MAPS_API_KEY"] = resolvedMapsApiKey
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -86,6 +156,10 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  // Managed explicitly via safe buildConfigField declarations above so empty or
+  // special-character values never produce malformed BuildConfig.java expressions.
+  ignoreList.add("ROUTES_PROXY_BASE_URL")
+  ignoreList.add("MAPS_API_KEY")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
